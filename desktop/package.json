@@ -1,0 +1,82 @@
+{
+  "name": "sketchdoc-desktop",
+  "productName": "SketchDoc",
+  "version": "0.1.0",
+  "description": "무료 문서 편집기 — 워터마크·광고·로그인 없이 DOCX·PDF로 저장",
+  "author": "BraveKoon",
+  "private": true,
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:mac": "electron-builder --mac pkg --universal"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "fflate": "^0.8.2",
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "build": {
+    "appId": "com.bravekoon.sketchdoc",
+    "productName": "SketchDoc",
+    "copyright": "Copyright © BraveKoon",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "SketchDoc-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "language": "1042",
+      "shortcutName": "SketchDoc"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "pkg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "SketchDoc.${ext}"
+    },
+    "pkg": {
+      "installLocation": "/Applications",
+      "allowAnywhere": true,
+      "allowCurrentUserHome": false
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BraveKoon/SketchDoc.git"
+  },
+  "homepage": "https://github.com/BraveKoon/SketchDoc"
+}

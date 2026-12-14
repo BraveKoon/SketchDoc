@@ -1,0 +1,36 @@
+{
+  "name": "sketchdoc",
+  "version": "0.1.0",
+  "main": "index.js",
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "base64-js": "^1.5.1",
+    "buffer": "^6.0.3",
+    "expo": "~58.1.2",
+    "expo-asset": "^58.0.21",
+    "expo-constants": "^58.0.16",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.17",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
+    "expo-sharing": "~58.0.24",
+    "expo-splash-screen": "^58.0.15",
+    "expo-status-bar": "~58.0.6",
+    "fflate": "^0.8.2",
+    "pdf-lib": "^1.17.1",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-webview": "^14.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit"
+  },
+  "private": true
+}

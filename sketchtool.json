@@ -1,0 +1,25 @@
+{
+  "id": "sketchdoc",
+  "name": "SketchDoc",
+  "series": "Sketch",
+  "tagline": "쓰고, 바로 DOCX·PDF로",
+  "description": "문서를 쓰고 고치는 무료 편집기. 템플릿·버전 기록·찾기/바꾸기·자동 목차를 모두 무료로 쓰고, DOCX·PDF·Markdown·HTML로 워터마크·광고·로그인 없이 내보냅니다. 모든 처리는 기기 안에서 이뤄집니다.",
+  "free": true,
+  "repository": "https://github.com/BraveKoon/SketchDoc",
+  "icon": "desktop/build/icon.png",
+  "theme": { "background": "#F4F1EA", "surface": "#FFFFFF", "accent": "#D97757" },
+  "downloads": {
+    "windows": {
+      "label": "Windows 설치 파일 (.exe)",
+      "file": "SketchDoc-Setup.exe",
+      "url": "https://github.com/BraveKoon/SketchDoc/releases/latest/download/SketchDoc-Setup.exe"
+    },
+    "macos": {
+      "label": "macOS 설치 파일 (.pkg, Apple Silicon + Intel)",
+      "file": "SketchDoc.pkg",
+      "url": "https://github.com/BraveKoon/SketchDoc/releases/latest/download/SketchDoc.pkg"
+    },
+    "releases": "https://github.com/BraveKoon/SketchDoc/releases/latest"
+  },
+  "ios": { "bundleId": "com.bravekoon.sketchdoc", "distribution": "testflight" }
+}
