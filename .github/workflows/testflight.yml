@@ -38,7 +38,14 @@ jobs:
           for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
             if [ -z "${!v}" ]; then echo "::error::GitHub secret $v is not set (see docs/TESTFLIGHT.md)"; missing=1; fi
           done
-          exit $missing
+          [ "$missing" = 0 ] || exit 1
+          # A value pasted with a trailing newline or space breaks signing ("No Account for Team"),
+          # so later steps use these trimmed copies instead of the raw secrets.
+          for v in ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            t="$(printf '%s' "${!v}" | tr -d '[:space:]')"
+            echo "::add-mask::$t"
+            echo "$v=$t" >> "$GITHUB_ENV"
+          done
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -82,10 +89,6 @@ jobs:
           head -1 "$KEY_PATH" | grep -q "BEGIN PRIVATE KEY" || { echo "::error::ASC_KEY_P8 must contain the full .p8 text including the BEGIN/END lines"; exit 1; }
 
       - name: Archive
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -100,10 +103,6 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/archive.log" | tail -n 200
 
       - name: Export and upload to TestFlight
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
