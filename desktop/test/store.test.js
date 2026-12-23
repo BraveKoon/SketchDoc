@@ -206,8 +206,10 @@ test('host: picked files are imported', async () => {
   assert.match(r.html, /왕복 시험/);
 });
 
-test('host: the place where the user left off is kept without reordering the recent list', async () => {
-  const fs = memoryAdapter();
+for (const kind of ['memory', 'disk']) test(`host: the place where the user left off is kept without reordering the recent list (${kind})`, async (t) => {
+  const dir = kind === 'disk' && await mkdtemp(path.join(tmpdir(), 'sketchdoc-'));
+  if (dir) t.after(() => rm(dir, { recursive: true, force: true }));
+  const fs = dir ? nodeFsAdapter(dir) : memoryAdapter();
   const host = createHost({ store: new DocStore(fs), platform: fakePlatform() });
   const a = await host.call('store.create', { title: 'a', html: HTML('a') });
   await new Promise((r) => setTimeout(r, 5));

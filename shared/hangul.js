@@ -113,9 +113,17 @@ function tableBlocks(t) {
 function toBlocks(items) {
   const blocks = [];
   let stack = []; // open lists: { level, block }
-  for (const it of items) {
+  const isBlank = (it) => it.kind === 'p' && !it.after.length && !trimRuns(it.runs).length;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
     if (it.kind === 'img') { stack = []; blocks.push(it.block); continue; }
     if (it.kind === 'table') { stack = []; blocks.push(...tableBlocks(it)); continue; }
+    if (stack.length && isBlank(it)) {
+      // blank lines between list items are spacing: dropping them keeps one list, so numbers do not restart at 1
+      let next = i + 1;
+      while (next < items.length && isBlank(items[next])) next++;
+      if (items[next] && items[next].kind === 'p' && items[next].list) { i = next - 1; continue; }
+    }
     const runs = trimRuns(it.runs);
     if (it.list && runs.length) {
       const { type, level } = it.list;

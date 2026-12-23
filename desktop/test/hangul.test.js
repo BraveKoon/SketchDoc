@@ -164,6 +164,15 @@ test('hangul: spaces used for indenting and aligning are kept', () => {
   assert.equal(html, `<p>${N} 성${N} 명 : 홍길동</p>`);
 });
 
+test('hangul: blank lines between numbered items do not restart the numbers', () => {
+  const want = '<ol><li>가</li><li>나</li><li>다</li></ol><p><br></p><p>본문</p>';
+  const texts = [['가', 1], ['', 0], ['나', 1], ['', 0], ['', 1], ['다', 1], ['', 0], ['본문', 0]];
+  const hwp = buildHwp({ docInfo: concat([charShape(0), paraShape(0), paraShape(2 * 2 ** 23)]), sections: [concat(texts.map(([t, s]) => para(0, str(t), { shape: s })))] });
+  const hwpx = buildHwpx({ header: HEADER, sections: [texts.map(([t, s]) => p(t ? run(t) : '<hp:run charPrIDRef="0"/>', s ? 4 : 0)).join('')] });
+  assert.equal(importDocument('a.hwp', hwp).html, want);
+  assert.equal(importDocument('a.hwpx', hwpx).html, want);
+});
+
 test('hangul: link targets are unescaped and only web, mail and phone links are kept', () => {
   assert.equal(linkTarget('http\\://a.kr/x;1;0;0;'), 'http://a.kr/x');
   assert.equal(linkTarget('mailto\\:a@b.kr;1;0;0;'), 'mailto:a@b.kr');

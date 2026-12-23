@@ -1,4 +1,4 @@
-// built from shared/editor — input hash 781c1273d8f41eb6 (run scripts/sync-shared.sh) 
+// built from shared/editor — input hash c8178722fea2fb3f (run scripts/sync-shared.sh) 
 (() => {
   // shared/formats.js
   var EXPORT_FORMATS = [
