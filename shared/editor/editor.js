@@ -52,28 +52,43 @@ async function renderHome() {
   let docs = [];
   try { docs = await call('store.list'); } catch (e) { toast(messageOf(e)); }
   const dropHint = S.info.platform === 'win' || S.info.platform === 'mac' ? '파일을 이 창에 끌어다 놓아도 열려요.' : '';
-  const recent = h('section', { class: 'home-section' },
-    h('h2', null, '최근 문서'),
-    docs.length ? h('ul', { class: 'doc-list' }, docs.map((d) => h('li', null,
-      h('button', { class: 'doc-row', onclick: () => openDocument(d.id) },
-        h('span', { class: 'doc-main' },
-          h('span', { class: 'doc-title' }, d.title || DEFAULT_TITLE),
-          h('span', { class: 'doc-preview' }, d.preview || '(내용 없음)')),
-        h('span', { class: 'doc-meta' }, formatWhen(d.updatedAt), h('br'), `${(d.chars || 0).toLocaleString('ko-KR')}자`)),
-      h('button', { class: 'icon-btn doc-del', 'aria-label': `${d.title} 삭제`, title: '삭제', onclick: () => deleteDocument(d) }, icon('trash')))))
-      : h('div', { class: 'empty' }, h('strong', null, '아직 문서가 없어요'), h('span', null, '위에서 템플릿을 고르거나 빈 문서로 시작해 보세요.')));
+  const row = (d) => h('li', null,
+    h('button', { class: 'doc-row', onclick: () => openDocument(d.id) },
+      h('span', { class: 'doc-main' },
+        h('span', { class: 'doc-title' }, d.title || DEFAULT_TITLE),
+        h('span', { class: 'doc-preview' }, d.preview || '(내용 없음)')),
+      h('span', { class: 'doc-meta' }, formatWhen(d.updatedAt), h('br'), `${(d.chars || 0).toLocaleString('ko-KR')}자`)),
+    h('button', { class: 'icon-btn doc-del', 'aria-label': `${d.title} 삭제`, title: '삭제', onclick: () => deleteDocument(d) }, icon('trash')));
+  const last = docs[0];
+  const resume = last && h('section', { class: 'home-section' },
+    h('button', { class: 'resume-card', onclick: () => openDocument(last.id) },
+      h('span', { class: 'resume-main' },
+        h('span', { class: 'resume-label' }, '이어서 쓰기'),
+        h('span', { class: 'resume-title' }, last.title || DEFAULT_TITLE),
+        h('span', { class: 'resume-sub' }, `${formatWhen(last.updatedAt)}에 고침 · ${(last.chars || 0).toLocaleString('ko-KR')}자`)),
+      h('span', { class: 'resume-go', 'aria-hidden': 'true' }, icon('next'))));
+  const list = h('ul', { class: 'doc-list' }, docs.map(row));
+  const search = docs.length >= 8 && h('input', { class: 'field doc-search', type: 'search', placeholder: '제목이나 내용으로 찾기', 'aria-label': '최근 문서에서 찾기',
+    oninput: (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      const hit = docs.filter((d) => `${d.title} ${d.preview}`.toLowerCase().includes(q));
+      list.replaceChildren(...(hit.length ? hit.map(row) : [h('li', { class: 'empty' }, '찾는 문서가 없어요')]));
+    } });
+  const recent = docs.length > 0 && h('section', { class: 'home-section' }, h('h2', null, `최근 문서 ${docs.length}개`), search, list);
+  const create = h('section', { class: 'home-section' },
+    h('h2', null, '새 문서 시작하기'),
+    h('div', { class: 'tpl-grid' }, TEMPLATES.map((t) => h('button', { class: 'tpl-card', onclick: () => newFromTemplate(t) },
+      h('span', { class: 'tpl-icon' }, t.icon), h('span', { class: 'tpl-name' }, t.name), h('span', { class: 'tpl-desc' }, t.desc)))));
+  const open = h('section', { class: 'home-section' },
+    docs.length > 0 && h('button', { class: 'btn secondary wide-btn', onclick: () => create.scrollIntoView({ behavior: 'smooth' }) }, icon('plus'), h('span', null, '새 문서 시작하기')),
+    h('button', { class: 'btn secondary wide-btn', onclick: importFile }, icon('open'), h('span', null, '파일 불러오기'), h('small', null, '한글(HWP) · Word · TXT · Markdown')),
+    dropHint && h('p', { class: 'hint' }, dropHint));
   $app.replaceChildren(h('main', { class: 'home' },
     h('header', { class: 'home-head' },
       h('div', { class: 'logo', 'aria-hidden': 'true' }, '✎'),
       h('div', null, h('h1', null, 'SketchDoc'), h('p', null, '무료 문서 편집기 · 광고·워터마크·로그인 없이, 내 기기 안에서만'))),
-    h('section', { class: 'home-section' },
-      h('h2', null, '새 문서 시작하기'),
-      h('div', { class: 'tpl-grid' }, TEMPLATES.map((t) => h('button', { class: 'tpl-card', onclick: () => newFromTemplate(t) },
-        h('span', { class: 'tpl-icon' }, t.icon), h('span', { class: 'tpl-name' }, t.name), h('span', { class: 'tpl-desc' }, t.desc))))),
-    h('section', { class: 'home-section' },
-      h('button', { class: 'btn secondary wide-btn', onclick: importFile }, icon('open'), h('span', null, '파일 불러오기'), h('small', null, 'DOCX · TXT · Markdown')),
-      dropHint && h('p', { class: 'hint' }, dropHint)),
-    recent,
+    // people with documents come back to continue; first-time users see the templates first
+    ...(docs.length ? [resume, open, recent, create] : [create, open]),
     h('footer', { class: 'home-foot' }, '모든 문서는 이 기기에만 저장돼요. 서버로 전송되지 않아요.')));
 }
 
@@ -175,6 +190,7 @@ async function openDocument(id, { fresh } = {}) {
   if (!doc) { toast('문서를 찾지 못했어요'); renderHome(); return; }
   S.view = 'editor';
   document.body.className = 'view-editor';
+  savedRange = null; S.position = null;
   buildEditor();
   S.doc = { id: doc.id, title: doc.title, createdAt: doc.createdAt };
   try { S.versions = await call('versions.get', { id }); } catch { S.versions = []; }
@@ -187,8 +203,62 @@ async function openDocument(id, { fresh } = {}) {
   applyPanels();
   updateCounts(); updateToolbarState(); refreshPlaceholders();
   els.tip.hidden = S.tipDismissed || !(fresh || countText(ed.textContent).chars < 10);
-  if (fresh === 'blank') ed.focus();
   els.scroller.scrollTop = 0;
+  if (fresh === 'blank') ed.focus();
+  else if (!fresh) await restorePosition(id);
+  els.scroller.addEventListener('scroll', rememberPosition, { passive: true });
+}
+
+// ---- where the user left off: first visible block + caret, restored when the document is opened again
+function currentPosition() {
+  const top = els.scroller.getBoundingClientRect().top;
+  const blocks = [...ed.children];
+  const i = blocks.findIndex((b) => b.getBoundingClientRect().bottom > top);
+  const block = els.scroller.scrollTop < 4 ? 0 : Math.max(i, 0);
+  const offset = els.scroller.scrollTop < 4 || i < 0 ? 0 : top - blocks[i].getBoundingClientRect().top;
+  const sel = window.getSelection();
+  let caret = -1;
+  if (sel && sel.rangeCount && ed.contains(sel.focusNode)) {
+    const r = document.createRange();
+    r.selectNodeContents(ed); r.setEnd(sel.focusNode, sel.focusOffset);
+    caret = r.toString().length;
+  } else if (S.position) caret = S.position.caret;
+  return { block, offset, caret };
+}
+
+function savePosition() {
+  rememberPosition.cancel();
+  if (!S.doc || S.view !== 'editor') return Promise.resolve();
+  const p = currentPosition();
+  if (S.position && ['block', 'offset', 'caret'].every((k) => Math.round(S.position[k]) === Math.round(p[k]))) return Promise.resolve();
+  S.position = p;
+  return call('position.put', { id: S.doc.id, position: p }).catch(() => {}); // only a convenience: never bother the user
+}
+const rememberPosition = debounce(() => { savePosition(); }, 700);
+document.addEventListener('selectionchange', () => { if (S.doc && S.view === 'editor') rememberPosition(); });
+
+async function restorePosition(id) {
+  let p = null;
+  try { p = await call('position.get', { id }); } catch { /* start at the top */ }
+  if (!p || !S.doc || S.doc.id !== id) return;
+  S.position = p;
+  if (p.caret >= 0) {
+    const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+    let left = p.caret; let n = walker.nextNode();
+    while (n && left > n.length) { left -= n.length; n = walker.nextNode(); }
+    if (n && !n.parentElement.closest('nav.toc')) {
+      savedRange = document.createRange(); savedRange.setStart(n, left); savedRange.collapse(true);
+      // on iPhone focusing would pop up the keyboard over the text: the next tap or tool uses the saved caret instead
+      if (S.info.platform !== 'ios') { ed.focus({ preventScroll: true }); restoreSelection(); }
+    }
+  }
+  const el = ed.children[Math.min(p.block, ed.children.length - 1)];
+  if (!el || (!p.block && !p.offset)) return;
+  const jump = () => { els.scroller.scrollTop += el.getBoundingClientRect().top - els.scroller.getBoundingClientRect().top + Math.min(p.offset, el.offsetHeight); };
+  jump();
+  // pictures above get their height only once decoded
+  const pics = [...ed.querySelectorAll('img')].filter((im) => !im.complete);
+  if (pics.length) { await Promise.all(pics.map((im) => im.decode().catch(() => {}))); if (S.doc && S.doc.id === id) jump(); }
 }
 
 function setContent(html) {
@@ -199,6 +269,7 @@ function setContent(html) {
 
 async function goHome() {
   if (S.busy) return;
+  await savePosition();
   try { await saveNow({ snapshot: true }); } catch { /* a failed save was already reported */ }
   S.doc = null; S.versions = [];
   setHighlight('sd-find', []); setHighlight('sd-find-current', []); setHighlight('sd-ph', []);
@@ -249,8 +320,8 @@ async function saveNow({ snapshot = false, label = '', kind = 'auto' } = {}) {
   } else setSaveState('saved', S.lastSaved || Date.now());
 }
 
-window.addEventListener('pagehide', () => { if (S.doc && S.saveState !== 'saved') saveNow().catch(() => {}); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && S.doc && S.saveState !== 'saved') saveNow().catch(() => {}); });
+window.addEventListener('pagehide', () => { savePosition(); if (S.doc && S.saveState !== 'saved') saveNow().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); if (document.hidden && S.doc && S.saveState !== 'saved') saveNow().catch(() => {}); });
 
 // --------------------------------------------------------------------------------------------------------- editing helpers
 function rememberSelection() {

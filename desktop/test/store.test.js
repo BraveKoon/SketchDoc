@@ -177,7 +177,8 @@ test('host: store methods, export through the platform, import, link filter', as
   const md = await host.call('file.importBytes', { name: 'a.md', base64: Buffer.from('# 제목\n\n본문').toString('base64') });
   assert.equal(md.title, 'a');
   assert.match(md.html, /<h1[^>]*>제목<\/h1>/);
-  await assert.rejects(() => host.call('file.importBytes', { name: 'a.hwp', base64: 'AAAA' }), /hwp/);
+  await assert.rejects(() => host.call('file.importBytes', { name: 'a.doc', base64: 'AAAA' }), /doc/);
+  await assert.rejects(() => host.call('file.importBytes', { name: 'a.hwp', base64: 'AAAA' }), /HWP 파일을 열 수 없어요/);
   await assert.rejects(() => host.call('nope'), /알 수 없는/);
 
   await host.call('link.open', { url: 'https://example.com' });
@@ -203,4 +204,24 @@ test('host: picked files are imported', async () => {
   const host = createHost({ store: new DocStore(memoryAdapter()), platform });
   const r = await host.call('file.import');
   assert.match(r.html, /왕복 시험/);
+});
+
+test('host: the place where the user left off is kept without reordering the recent list', async () => {
+  const fs = memoryAdapter();
+  const host = createHost({ store: new DocStore(fs), platform: fakePlatform() });
+  const a = await host.call('store.create', { title: 'a', html: HTML('a') });
+  await new Promise((r) => setTimeout(r, 5));
+  const b = await host.call('store.create', { title: 'b', html: HTML('b') });
+  const before = await host.call('store.list');
+  assert.equal(before[0].id, b.id);
+  assert.equal(await host.call('position.get', { id: a.id }), null);
+  assert.equal(await host.call('position.put', { id: a.id, position: { block: 4, offset: 12.4, caret: 30 } }), true);
+  assert.deepEqual(await host.call('store.list'), before, 'order and times unchanged');
+  // a new store (= app restarted) still knows it
+  const again = createHost({ store: new DocStore(fs), platform: fakePlatform() });
+  assert.deepEqual(await again.call('position.get', { id: a.id }), { block: 4, offset: 12, caret: 30 });
+  await again.call('store.remove', { id: a.id });
+  assert.equal(await again.call('position.get', { id: a.id }), null);
+  assert.equal(await again.call('position.put', { id: a.id, position: { block: 1 } }), false, 'unknown document');
+  assert.equal(await again.call('position.put', { id: '../x', position: {} }), false);
 });

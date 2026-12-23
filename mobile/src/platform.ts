@@ -62,14 +62,14 @@ export const platform = {
 
   async pickImportFile() {
     const res = await DocumentPicker.getDocumentAsync({
-      type: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain', 'text/markdown', 'text/x-markdown', 'text/html', 'public.plain-text', 'net.daringfireball.markdown', 'application/octet-stream', '*/*'],
+      type: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/x-hwp', 'application/haansofthwp', 'application/vnd.hancom.hwp', 'application/hwp+zip', 'application/vnd.hancom.hwpx', 'text/plain', 'text/markdown', 'text/x-markdown', 'text/html', 'public.plain-text', 'net.daringfireball.markdown', 'application/octet-stream', '*/*'],
       copyToCacheDirectory: true,
       multiple: false,
     });
     if (res.canceled || !res.assets[0]) return null;
     const a = res.assets[0];
     const ext = (a.name.split('.').pop() || '').toLowerCase();
-    if (!IMPORT_EXTENSIONS.includes(ext) && !['doc', 'hwp', 'hwpx', 'pdf', 'pages'].includes(ext)) throw new Error('DOCX, TXT, Markdown 파일을 선택해 주세요.');
+    if (!IMPORT_EXTENSIONS.includes(ext) && !['doc', 'pdf', 'pages'].includes(ext)) throw new Error('한글(HWP·HWPX), DOCX, TXT, Markdown 파일을 선택해 주세요.');
     if ((a.size ?? 0) > MAX_IMPORT_BYTES) throw new Error('파일이 너무 커요 (40MB까지 열 수 있어요).');
     const file = new File(a.uri);
     const bytes = await file.bytes();

@@ -37,6 +37,7 @@ export const ICONS = {
   find: P('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
   toc: P('<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" stroke-width="3"/>'),
   history: P('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>'),
+  next: P('<path d="m9 18 6-6-6-6"/>'),
   back: P('<path d="m15 18-6-6 6-6"/>'),
   export: P('<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>'),
   plus: P('<path d="M12 5v14M5 12h14"/>'),

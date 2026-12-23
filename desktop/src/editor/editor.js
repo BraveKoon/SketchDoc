@@ -1,4 +1,4 @@
-// built from shared/editor — input hash 615963c7834232b1 (run scripts/sync-shared.sh) 
+// built from shared/editor — input hash 781c1273d8f41eb6 (run scripts/sync-shared.sh) 
 (() => {
   // shared/formats.js
   var EXPORT_FORMATS = [
@@ -1385,6 +1385,7 @@ ${lines[i].trim()}`;
 
   // shared/store.js
   var INDEX = "index.json";
+  var POSITIONS = "positions.json";
   var docPath = (id) => `docs/${id}.json`;
   var versionsPath = (id) => `docs/${id}.versions.json`;
   var validId = (id) => typeof id === "string" && /^[a-z0-9][a-z0-9-]{3,60}$/i.test(id);
@@ -1394,6 +1395,7 @@ ${lines[i].trim()}`;
       this.now = now;
       this.makeId = makeId || (() => `${now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
       this.index = null;
+      this.positions = null;
       this.queue = Promise.resolve();
     }
     /** Runs tasks one after another so the index file is never written concurrently. */
@@ -1485,6 +1487,40 @@ ${lines[i].trim()}`;
         await this.fs.remove(versionsPath(id));
         delete idx.docs[id];
         await this._saveIndex();
+        const pos = await this._loadPositions();
+        if (pos[id]) {
+          delete pos[id];
+          await this.fs.write(POSITIONS, JSON.stringify(pos));
+        }
+        return true;
+      });
+    }
+    async _loadPositions() {
+      if (this.positions) return this.positions;
+      let p = null;
+      try {
+        const raw = await this.fs.read(POSITIONS);
+        p = raw ? JSON.parse(raw) : null;
+      } catch {
+        p = null;
+      }
+      this.positions = p && typeof p === "object" && !Array.isArray(p) ? p : {};
+      return this.positions;
+    }
+    /** @returns {Promise<{block: number, offset: number, caret: number}|null>} */
+    async getPosition(id) {
+      if (!validId(id)) return null;
+      return this._serial(async () => (await this._loadPositions())[id] || null);
+    }
+    /** Remembers the reading/typing position. Does not touch updatedAt or the order of the list. */
+    async putPosition(id, { block, offset, caret }) {
+      if (!validId(id)) return false;
+      return this._serial(async () => {
+        if (!(await this._load()).docs[id]) return false;
+        const n = (v, min) => Number.isFinite(v) ? Math.max(Math.round(v), min) : min;
+        const pos = await this._loadPositions();
+        pos[id] = { block: n(block, 0), offset: n(offset, 0), caret: n(caret, -1) };
+        await this.fs.write(POSITIONS, JSON.stringify(pos));
         return true;
       });
     }
@@ -1547,6 +1583,8 @@ ${lines[i].trim()}`;
       "store.create": (p) => store.create(p || {}),
       "store.put": (p) => store.put(p),
       "store.remove": ({ id }) => store.remove(id),
+      "position.get": ({ id }) => store.getPosition(id),
+      "position.put": ({ id, position }) => store.putPosition(id, position || {}),
       "versions.get": ({ id }) => store.getVersions(id),
       "versions.put": ({ id, versions }) => store.putVersions(id, versions),
       "file.import": async () => {
@@ -1679,6 +1717,7 @@ ${lines[i].trim()}`;
     find: P('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
     toc: P('<path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" stroke-width="3"/>'),
     history: P('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>'),
+    next: P('<path d="m9 18 6-6-6-6"/>'),
     back: P('<path d="m15 18-6-6 6-6"/>'),
     export: P('<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>'),
     plus: P('<path d="M12 5v14M5 12h14"/>'),
@@ -1878,26 +1917,70 @@ ${lines[i].trim()}`;
       toast(messageOf(e));
     }
     const dropHint = S.info.platform === "win" || S.info.platform === "mac" ? "파일을 이 창에 끌어다 놓아도 열려요." : "";
-    const recent = h(
+    const row = (d) => h(
+      "li",
+      null,
+      h(
+        "button",
+        { class: "doc-row", onclick: () => openDocument(d.id) },
+        h(
+          "span",
+          { class: "doc-main" },
+          h("span", { class: "doc-title" }, d.title || DEFAULT_TITLE),
+          h("span", { class: "doc-preview" }, d.preview || "(내용 없음)")
+        ),
+        h("span", { class: "doc-meta" }, formatWhen(d.updatedAt), h("br"), `${(d.chars || 0).toLocaleString("ko-KR")}자`)
+      ),
+      h("button", { class: "icon-btn doc-del", "aria-label": `${d.title} 삭제`, title: "삭제", onclick: () => deleteDocument(d) }, icon("trash"))
+    );
+    const last = docs[0];
+    const resume = last && h(
       "section",
       { class: "home-section" },
-      h("h2", null, "최근 문서"),
-      docs.length ? h("ul", { class: "doc-list" }, docs.map((d) => h(
-        "li",
-        null,
+      h(
+        "button",
+        { class: "resume-card", onclick: () => openDocument(last.id) },
         h(
-          "button",
-          { class: "doc-row", onclick: () => openDocument(d.id) },
-          h(
-            "span",
-            { class: "doc-main" },
-            h("span", { class: "doc-title" }, d.title || DEFAULT_TITLE),
-            h("span", { class: "doc-preview" }, d.preview || "(내용 없음)")
-          ),
-          h("span", { class: "doc-meta" }, formatWhen(d.updatedAt), h("br"), `${(d.chars || 0).toLocaleString("ko-KR")}자`)
+          "span",
+          { class: "resume-main" },
+          h("span", { class: "resume-label" }, "이어서 쓰기"),
+          h("span", { class: "resume-title" }, last.title || DEFAULT_TITLE),
+          h("span", { class: "resume-sub" }, `${formatWhen(last.updatedAt)}에 고침 · ${(last.chars || 0).toLocaleString("ko-KR")}자`)
         ),
-        h("button", { class: "icon-btn doc-del", "aria-label": `${d.title} 삭제`, title: "삭제", onclick: () => deleteDocument(d) }, icon("trash"))
-      ))) : h("div", { class: "empty" }, h("strong", null, "아직 문서가 없어요"), h("span", null, "위에서 템플릿을 고르거나 빈 문서로 시작해 보세요."))
+        h("span", { class: "resume-go", "aria-hidden": "true" }, icon("next"))
+      )
+    );
+    const list = h("ul", { class: "doc-list" }, docs.map(row));
+    const search = docs.length >= 8 && h("input", {
+      class: "field doc-search",
+      type: "search",
+      placeholder: "제목이나 내용으로 찾기",
+      "aria-label": "최근 문서에서 찾기",
+      oninput: (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        const hit = docs.filter((d) => `${d.title} ${d.preview}`.toLowerCase().includes(q));
+        list.replaceChildren(...hit.length ? hit.map(row) : [h("li", { class: "empty" }, "찾는 문서가 없어요")]);
+      }
+    });
+    const recent = docs.length > 0 && h("section", { class: "home-section" }, h("h2", null, `최근 문서 ${docs.length}개`), search, list);
+    const create = h(
+      "section",
+      { class: "home-section" },
+      h("h2", null, "새 문서 시작하기"),
+      h("div", { class: "tpl-grid" }, TEMPLATES.map((t) => h(
+        "button",
+        { class: "tpl-card", onclick: () => newFromTemplate(t) },
+        h("span", { class: "tpl-icon" }, t.icon),
+        h("span", { class: "tpl-name" }, t.name),
+        h("span", { class: "tpl-desc" }, t.desc)
+      )))
+    );
+    const open = h(
+      "section",
+      { class: "home-section" },
+      docs.length > 0 && h("button", { class: "btn secondary wide-btn", onclick: () => create.scrollIntoView({ behavior: "smooth" }) }, icon("plus"), h("span", null, "새 문서 시작하기")),
+      h("button", { class: "btn secondary wide-btn", onclick: importFile }, icon("open"), h("span", null, "파일 불러오기"), h("small", null, "한글(HWP) · Word · TXT · Markdown")),
+      dropHint && h("p", { class: "hint" }, dropHint)
     );
     $app.replaceChildren(h(
       "main",
@@ -1908,25 +1991,7 @@ ${lines[i].trim()}`;
         h("div", { class: "logo", "aria-hidden": "true" }, "✎"),
         h("div", null, h("h1", null, "SketchDoc"), h("p", null, "무료 문서 편집기 · 광고·워터마크·로그인 없이, 내 기기 안에서만"))
       ),
-      h(
-        "section",
-        { class: "home-section" },
-        h("h2", null, "새 문서 시작하기"),
-        h("div", { class: "tpl-grid" }, TEMPLATES.map((t) => h(
-          "button",
-          { class: "tpl-card", onclick: () => newFromTemplate(t) },
-          h("span", { class: "tpl-icon" }, t.icon),
-          h("span", { class: "tpl-name" }, t.name),
-          h("span", { class: "tpl-desc" }, t.desc)
-        )))
-      ),
-      h(
-        "section",
-        { class: "home-section" },
-        h("button", { class: "btn secondary wide-btn", onclick: importFile }, icon("open"), h("span", null, "파일 불러오기"), h("small", null, "DOCX · TXT · Markdown")),
-        dropHint && h("p", { class: "hint" }, dropHint)
-      ),
-      recent,
+      ...docs.length ? [resume, open, recent, create] : [create, open],
       h("footer", { class: "home-foot" }, "모든 문서는 이 기기에만 저장돼요. 서버로 전송되지 않아요.")
     ));
   }
@@ -2100,6 +2165,8 @@ ${lines[i].trim()}`;
     }
     S.view = "editor";
     document.body.className = "view-editor";
+    savedRange = null;
+    S.position = null;
     buildEditor();
     S.doc = { id: doc.id, title: doc.title, createdAt: doc.createdAt };
     try {
@@ -2119,8 +2186,80 @@ ${lines[i].trim()}`;
     updateToolbarState();
     refreshPlaceholders();
     els.tip.hidden = S.tipDismissed || !(fresh || countText(ed.textContent).chars < 10);
-    if (fresh === "blank") ed.focus();
     els.scroller.scrollTop = 0;
+    if (fresh === "blank") ed.focus();
+    else if (!fresh) await restorePosition(id);
+    els.scroller.addEventListener("scroll", rememberPosition, { passive: true });
+  }
+  function currentPosition() {
+    const top = els.scroller.getBoundingClientRect().top;
+    const blocks = [...ed.children];
+    const i = blocks.findIndex((b) => b.getBoundingClientRect().bottom > top);
+    const block = els.scroller.scrollTop < 4 ? 0 : Math.max(i, 0);
+    const offset = els.scroller.scrollTop < 4 || i < 0 ? 0 : top - blocks[i].getBoundingClientRect().top;
+    const sel = window.getSelection();
+    let caret = -1;
+    if (sel && sel.rangeCount && ed.contains(sel.focusNode)) {
+      const r = document.createRange();
+      r.selectNodeContents(ed);
+      r.setEnd(sel.focusNode, sel.focusOffset);
+      caret = r.toString().length;
+    } else if (S.position) caret = S.position.caret;
+    return { block, offset, caret };
+  }
+  function savePosition() {
+    rememberPosition.cancel();
+    if (!S.doc || S.view !== "editor") return Promise.resolve();
+    const p = currentPosition();
+    if (S.position && ["block", "offset", "caret"].every((k) => Math.round(S.position[k]) === Math.round(p[k]))) return Promise.resolve();
+    S.position = p;
+    return call("position.put", { id: S.doc.id, position: p }).catch(() => {
+    });
+  }
+  var rememberPosition = debounce(() => {
+    savePosition();
+  }, 700);
+  document.addEventListener("selectionchange", () => {
+    if (S.doc && S.view === "editor") rememberPosition();
+  });
+  async function restorePosition(id) {
+    let p = null;
+    try {
+      p = await call("position.get", { id });
+    } catch {
+    }
+    if (!p || !S.doc || S.doc.id !== id) return;
+    S.position = p;
+    if (p.caret >= 0) {
+      const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+      let left = p.caret;
+      let n = walker.nextNode();
+      while (n && left > n.length) {
+        left -= n.length;
+        n = walker.nextNode();
+      }
+      if (n && !n.parentElement.closest("nav.toc")) {
+        savedRange = document.createRange();
+        savedRange.setStart(n, left);
+        savedRange.collapse(true);
+        if (S.info.platform !== "ios") {
+          ed.focus({ preventScroll: true });
+          restoreSelection();
+        }
+      }
+    }
+    const el = ed.children[Math.min(p.block, ed.children.length - 1)];
+    if (!el || !p.block && !p.offset) return;
+    const jump = () => {
+      els.scroller.scrollTop += el.getBoundingClientRect().top - els.scroller.getBoundingClientRect().top + Math.min(p.offset, el.offsetHeight);
+    };
+    jump();
+    const pics = [...ed.querySelectorAll("img")].filter((im) => !im.complete);
+    if (pics.length) {
+      await Promise.all(pics.map((im) => im.decode().catch(() => {
+      })));
+      if (S.doc && S.doc.id === id) jump();
+    }
   }
   function setContent(html) {
     ed.innerHTML = html && html.trim() ? html : "<p><br></p>";
@@ -2129,6 +2268,7 @@ ${lines[i].trim()}`;
   }
   async function goHome() {
     if (S.busy) return;
+    await savePosition();
     try {
       await saveNow({ snapshot: true });
     } catch {
@@ -2193,10 +2333,12 @@ ${lines[i].trim()}`;
     } else setSaveState("saved", S.lastSaved || Date.now());
   }
   window.addEventListener("pagehide", () => {
+    savePosition();
     if (S.doc && S.saveState !== "saved") saveNow().catch(() => {
     });
   });
   document.addEventListener("visibilitychange", () => {
+    if (document.hidden) savePosition();
     if (document.hidden && S.doc && S.saveState !== "saved") saveNow().catch(() => {
     });
   });

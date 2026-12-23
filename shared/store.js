@@ -4,6 +4,7 @@ import { countableText, htmlToDoc } from './model.js';
 import { countText, DEFAULT_TITLE } from './text.js';
 
 const INDEX = 'index.json';
+const POSITIONS = 'positions.json'; // where the user left off, kept apart so that reading a document never reorders the recent list
 const docPath = (id) => `docs/${id}.json`;
 const versionsPath = (id) => `docs/${id}.versions.json`;
 const validId = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{3,60}$/i.test(id);
@@ -14,6 +15,7 @@ export class DocStore {
     this.now = now;
     this.makeId = makeId || (() => `${now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
     this.index = null;
+    this.positions = null;
     this.queue = Promise.resolve();
   }
 
@@ -91,6 +93,35 @@ export class DocStore {
       await this.fs.remove(versionsPath(id));
       delete idx.docs[id];
       await this._saveIndex();
+      const pos = await this._loadPositions();
+      if (pos[id]) { delete pos[id]; await this.fs.write(POSITIONS, JSON.stringify(pos)); }
+      return true;
+    });
+  }
+
+  async _loadPositions() {
+    if (this.positions) return this.positions;
+    let p = null;
+    try { const raw = await this.fs.read(POSITIONS); p = raw ? JSON.parse(raw) : null; } catch { p = null; }
+    this.positions = p && typeof p === 'object' && !Array.isArray(p) ? p : {};
+    return this.positions;
+  }
+
+  /** @returns {Promise<{block: number, offset: number, caret: number}|null>} */
+  async getPosition(id) {
+    if (!validId(id)) return null;
+    return this._serial(async () => (await this._loadPositions())[id] || null);
+  }
+
+  /** Remembers the reading/typing position. Does not touch updatedAt or the order of the list. */
+  async putPosition(id, { block, offset, caret }) {
+    if (!validId(id)) return false;
+    return this._serial(async () => {
+      if (!(await this._load()).docs[id]) return false;
+      const n = (v, min) => (Number.isFinite(v) ? Math.max(Math.round(v), min) : min);
+      const pos = await this._loadPositions();
+      pos[id] = { block: n(block, 0), offset: n(offset, 0), caret: n(caret, -1) };
+      await this.fs.write(POSITIONS, JSON.stringify(pos));
       return true;
     });
   }

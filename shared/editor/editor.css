@@ -58,6 +58,17 @@ kbd { background: var(--sunken); border: 1px solid var(--border); border-radius:
 .tpl-desc { color: var(--sub); font-size: 13px; line-height: 1.4; }
 .wide-btn { width: 100%; justify-content: flex-start; min-height: 56px; border-radius: var(--radius); }
 .wide-btn small { margin-left: auto; color: var(--sub); font-weight: 500; }
+.resume-card { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; padding: 18px 18px 18px 20px; border: 1.5px solid var(--accent); border-radius: var(--radius); background: var(--accent-soft); box-shadow: var(--shadow); }
+.resume-card:active { background: var(--surface); }
+.resume-card:focus-visible { outline: 3px solid rgba(217, 119, 87, .5); outline-offset: 2px; }
+.resume-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.resume-label { color: var(--accent-press); font-weight: 700; font-size: 14px; }
+.resume-title { font-weight: 800; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resume-sub { color: var(--sub); font-size: 13px; }
+.resume-go { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.wide-btn > span { white-space: nowrap; }
+.wide-btn + .wide-btn { margin-top: 10px; }
+.doc-search { margin-bottom: 10px; }
 .doc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .doc-list li { display: flex; align-items: stretch; gap: 6px; }
 .doc-row { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; padding: 14px 16px; background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius); }

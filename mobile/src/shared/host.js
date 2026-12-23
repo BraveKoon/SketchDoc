@@ -14,6 +14,8 @@ export function createHost({ store, platform }) {
     'store.create': (p) => store.create(p || {}),
     'store.put': (p) => store.put(p),
     'store.remove': ({ id }) => store.remove(id),
+    'position.get': ({ id }) => store.getPosition(id),
+    'position.put': ({ id, position }) => store.putPosition(id, position || {}),
     'versions.get': ({ id }) => store.getVersions(id),
     'versions.put': ({ id, versions }) => store.putVersions(id, versions),
     'file.import': async () => {
