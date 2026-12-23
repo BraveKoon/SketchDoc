@@ -1,4 +1,4 @@
-// built from shared/editor — input hash c8178722fea2fb3f (run scripts/sync-shared.sh) 
+// built from shared/editor — input hash 2144289b35ff1281 (run scripts/sync-shared.sh) 
 (() => {
   // shared/formats.js
   var EXPORT_FORMATS = [
@@ -1630,55 +1630,6 @@ ${lines[i].trim()}`;
     return m && !/^(Error|undefined)$/.test(m) ? String(m).replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : fallback;
   }
 
-  // shared/editor/find.js
-  var BLOCK = "P,H1,H2,H3,LI,TD,TH,BLOCKQUOTE,PRE,DIV";
-  var blockOf = (node, root) => {
-    let n = node.parentElement;
-    while (n && n !== root) {
-      if (n.matches && n.matches(BLOCK)) return n;
-      n = n.parentElement;
-    }
-    return root;
-  };
-  function collectText(root) {
-    const segs = [];
-    let text = "";
-    let prevBlock = null;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode: (n) => n.parentElement && n.parentElement.closest('nav.toc, [contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
-    });
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const b = blockOf(n, root);
-      if (prevBlock && b !== prevBlock) text += "\n";
-      prevBlock = b;
-      segs.push({ node: n, from: text.length, to: text.length + n.data.length });
-      text += n.data;
-    }
-    return { text, segs };
-  }
-  function rangeFor(segs, start, end) {
-    const range = document.createRange();
-    let s = false;
-    for (const seg of segs) {
-      if (!s && start >= seg.from && start < seg.to) {
-        range.setStart(seg.node, start - seg.from);
-        s = true;
-      }
-      if (s && end > seg.from && end <= seg.to) {
-        range.setEnd(seg.node, end - seg.from);
-        return range;
-      }
-    }
-    return null;
-  }
-  var highlightsSupported = () => typeof CSS !== "undefined" && !!CSS.highlights && typeof Highlight !== "undefined";
-  function setHighlight(name, ranges) {
-    if (!highlightsSupported()) return;
-    if (!ranges || !ranges.length) CSS.highlights.delete(name);
-    else CSS.highlights.set(name, new Highlight(...ranges));
-  }
-  var PLACEHOLDER_RE = /\[[^[\]\n]{1,60}\]/g;
-
   // shared/editor/util.js
   function h(tag, props, ...children) {
     const el = document.createElement(tag);
@@ -1720,7 +1671,6 @@ ${lines[i].trim()}`;
     next: P('<path d="m9 18 6-6-6-6"/>'),
     back: P('<path d="m15 18-6-6 6-6"/>'),
     export: P('<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>'),
-    plus: P('<path d="M12 5v14M5 12h14"/>'),
     trash: P('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/>'),
     open: P('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
     caret: P('<path d="m6 9 6 6 6-6"/>'),
@@ -1871,6 +1821,381 @@ ${lines[i].trim()}`;
     return close;
   }
 
+  // shared/editor/home.js
+  var TABS = [
+    { id: "home", name: "홈", icon: "🏠" },
+    { id: "files", name: "파일", icon: "📁" },
+    { id: "search", name: "검색", icon: "🔍" },
+    { id: "tools", name: "도구", icon: "🧰" }
+  ];
+  var CATEGORIES = [["create", "새 문서"], ["convert", "불러오기·변환"], ["doc", "문서 도구"]];
+  var CONVERT = {
+    docx: ["📘", "Word로 변환", "한글·텍스트 파일을 Word 문서(.docx)로 바꿔요"],
+    pdf: ["📕", "PDF로 변환", "한글·Word 파일을 어디서나 똑같이 보이는 PDF로 바꿔요"],
+    md: ["📑", "Markdown으로 변환", "개발·메모 앱에서 쓰는 텍스트로 바꿔요"],
+    html: ["🌐", "웹 페이지로 변환", "브라우저에서 바로 열리는 파일 하나로 만들어요"],
+    txt: ["🔤", "글자만 뽑기", "서식을 빼고 글자만 텍스트 파일로 저장해요"]
+  };
+  var TOOLS = [
+    ...TEMPLATES.map((t) => ({ id: `new-${t.id}`, cat: "create", icon: t.icon, name: t.name, desc: t.desc, template: t })),
+    { id: "import", cat: "convert", icon: "📂", name: "파일 불러오기", desc: "한글(HWP·HWPX), Word, TXT, Markdown 파일을 열어 고쳐요" },
+    ...EXPORT_FORMATS.map((f) => ({ id: `to-${f.id}`, cat: "convert", icon: CONVERT[f.id][0], name: CONVERT[f.id][1], desc: CONVERT[f.id][2], format: f })),
+    { id: "find", cat: "doc", icon: "🔎", name: "찾기·바꾸기", desc: "문서에서 낱말을 찾아 한꺼번에 바꿔요", panel: "find" },
+    { id: "toc", cat: "doc", icon: "🗂️", name: "목차", desc: "제목을 모아 목차를 보고 문서에 넣어요", panel: "toc" },
+    { id: "history", cat: "doc", icon: "🕘", name: "버전 기록", desc: "예전 상태를 미리 보고 되돌려요", panel: "history" }
+  ];
+  var tool = (id) => TOOLS.find((t) => t.id === id);
+  var QUICK = [["new-blank", "새 문서"], ["import", "파일 열기"], ["new-report", "보고서"], ["new-minutes", "회의록"], ["to-pdf", "PDF 변환"], ["to-docx", "Word 변환"]];
+  var titleOf = (d) => d.title || DEFAULT_TITLE;
+  var charsOf = (d) => `${(d.chars || 0).toLocaleString("ko-KR")}자`;
+  function createHome(app) {
+    let tab = "home";
+    let category = "create";
+    let query = "";
+    let visit = 0;
+    const loadDocs = async () => {
+      try {
+        return await app.call("store.list");
+      } catch (e) {
+        toast(messageOf(e));
+        return [];
+      }
+    };
+    const setView = (cls, ...children) => {
+      app.state.view = "home";
+      document.body.className = `view-home ${cls}`;
+      app.root.replaceChildren(...children);
+      app.root.scrollTop = 0;
+    };
+    const docRow = (d) => h(
+      "li",
+      { class: "file-row" },
+      h(
+        "button",
+        { class: "doc-row", onclick: () => app.openDocument(d.id) },
+        h("span", { class: "thumb", "aria-hidden": "true" }, "DOC"),
+        h("span", { class: "doc-main" }, h("span", { class: "doc-title" }, titleOf(d)), h("span", { class: "doc-meta" }, `${formatWhen(d.updatedAt)} · ${charsOf(d)}`))
+      ),
+      h("button", { class: "icon-btn more", "aria-label": `${titleOf(d)} 더 보기`, title: "더 보기", onclick: () => docMenu(d) }, "⋯")
+    );
+    const docList = (docs) => h("ul", { class: "doc-list" }, docs.map(docRow));
+    const emptyDocs = () => h("div", { class: "empty" }, h("strong", null, "아직 문서가 없어요"), h("span", null, "새 문서를 쓰거나 파일을 불러오면 여기에 모두 모여요."));
+    const toolCard = (t, onclick = () => openTool(t)) => h(
+      "button",
+      { class: "tool-card", "data-tool": t.id, onclick },
+      h("span", { class: "tool-icon", "aria-hidden": "true" }, t.icon),
+      h("span", { class: "tool-name" }, t.name),
+      h("span", { class: "tool-desc" }, t.desc)
+    );
+    const toolGrid = (tools, pick) => h("div", { class: "tool-grid" }, tools.map((t) => toolCard(t, pick && (() => pick(t)))));
+    function docMenu(d) {
+      const item = (label, run, cls = "") => h("button", { class: `action ${cls}`, onclick: () => {
+        sheet.close();
+        run();
+      } }, label);
+      const sheet = openSheet({ title: titleOf(d), body: h(
+        "div",
+        { class: "action-list" },
+        item("이어서 쓰기", () => app.openDocument(d.id)),
+        item("저장 / 공유", () => shareSheet(d)),
+        item("다른 작업 하기", () => showDocument(d)),
+        item("삭제", () => app.deleteDocument(d), "danger")
+      ) });
+    }
+    function shareSheet(d) {
+      const sheet = openSheet({ title: "저장 / 공유", wide: true, body: h("div", { class: "fmt-list" }, EXPORT_FORMATS.map((f) => h(
+        "button",
+        { class: "fmt-card", onclick: () => {
+          sheet.close();
+          exportSaved(f, d.id);
+        } },
+        h("span", { class: "fmt-ext" }, `.${f.ext}`),
+        h("span", { class: "fmt-main" }, h("strong", null, f.label), h("small", null, f.hint))
+      ))) });
+    }
+    async function exportSaved(format, id) {
+      let doc;
+      try {
+        doc = await app.call("store.get", { id });
+      } catch (e) {
+        toast(messageOf(e));
+        return false;
+      }
+      if (!doc) {
+        toast("문서를 찾지 못했어요");
+        return false;
+      }
+      return app.exportFile(format, async () => ({ title: titleOf(doc), html: doc.html }));
+    }
+    function openTool(t) {
+      if (t.template) app.newFromTemplate(t.template);
+      else if (t.id === "import") app.importFile();
+      else showTool(t);
+    }
+    const heading = (text) => h("h1", { class: "big-title" }, text);
+    function homeTab(docs) {
+      const last = docs[0];
+      const info = (emoji, title, text, onclick, cls = "") => h(
+        "button",
+        { class: `info-card ${cls}`, onclick },
+        h("span", { class: "info-pic", "aria-hidden": "true" }, emoji),
+        h("span", { class: "info-text" }, h("strong", null, title), h("span", null, text))
+      );
+      return [
+        h("header", { class: "brand" }, h("span", { class: "logo", "aria-hidden": "true" }, "✎"), h("span", null, "SketchDoc")),
+        heading("환영합니다"),
+        h(
+          "div",
+          { class: "hscroll info-cards" },
+          last && info("✍️", "이어서 쓰기", `${titleOf(last)} · ${formatWhen(last.updatedAt)}`, () => app.openDocument(last.id), "resume-card"),
+          info("📂", "한글 파일도 열려요", "HWP·HWPX·Word 파일을 불러와 바로 고칠 수 있어요.", app.importFile),
+          info("📄", "템플릿으로 시작하기", "보고서·회의록·이력서·편지 틀이 준비돼 있어요.", () => {
+            category = "create";
+            show("tools");
+          }),
+          info("🔒", "내 기기 안에서만", "광고·워터마크·로그인이 없고, 문서는 서버로 전송되지 않아요.", () => show("files"))
+        ),
+        h("h2", { class: "section-title" }, "무엇을 하시겠습니까?"),
+        h("div", { class: "hscroll quick" }, QUICK.map(([id, label]) => h("button", { class: "quick-btn", "data-tool": id, onclick: () => openTool(tool(id)) }, h("span", { class: "quick-tile", "aria-hidden": "true" }, tool(id).icon), h("span", null, label)))),
+        h("div", { class: "underline-tabs" }, h("h2", { class: "on" }, "최근 작업")),
+        docs.length ? docList(docs) : emptyDocs()
+      ];
+    }
+    function filesTab(docs) {
+      const place = (emoji, name, onclick) => h("button", { class: "place", onclick }, h("span", { "aria-hidden": "true" }, emoji), h("span", { class: "place-name" }, name), h("span", { class: "chev", "aria-hidden": "true" }, icon("next")));
+      const desktop = !["ios", "web"].includes(app.state.info.platform);
+      return [
+        heading("파일 위치"),
+        place(desktop ? "💻" : "📱", desktop ? "이 컴퓨터에서 불러오기" : "파일 앱에서 불러오기", app.importFile),
+        h("p", { class: "hint" }, `한글(HWP·HWPX) · Word · TXT · Markdown${desktop ? " · 파일을 이 창에 끌어다 놓아도 열려요." : ""}`),
+        h("h2", { class: "small-title" }, `이 앱에 저장된 파일 ${docs.length ? `${docs.length}개` : ""}`),
+        docs.length ? docList(docs) : emptyDocs()
+      ];
+    }
+    function searchTab(docs) {
+      const results = h("div", { class: "results", "aria-live": "polite" });
+      const update = () => {
+        const q = query.trim().toLowerCase();
+        if (!q) {
+          results.replaceChildren(h("p", { class: "center-note" }, "문서 제목이나 앞부분, 도구 이름을 입력해 보세요"));
+          return;
+        }
+        const has = (...s) => s.join(" ").toLowerCase().includes(q);
+        const tools = TOOLS.filter((t) => has(t.name, t.desc));
+        const files = docs.filter((d) => has(titleOf(d), d.preview || ""));
+        results.replaceChildren(...[
+          files.length > 0 && h("h2", { class: "small-title" }, `파일 ${files.length}개`),
+          files.length > 0 && docList(files),
+          tools.length > 0 && h("h2", { class: "small-title" }, "도구"),
+          tools.length > 0 && toolGrid(tools),
+          !files.length && !tools.length && h("p", { class: "center-note" }, "찾는 결과가 없어요")
+        ].filter(Boolean));
+      };
+      update();
+      return [
+        h("h1", { class: "sr-only" }, "검색"),
+        h("input", { class: "search-pill", type: "search", value: query, placeholder: "문서와 도구 찾기", "aria-label": "문서와 도구 찾기", oninput: (e) => {
+          query = e.target.value;
+          update();
+        } }),
+        results
+      ];
+    }
+    function toolsTab() {
+      const grid = h("div");
+      const tabs = CATEGORIES.map(([id, name]) => h("button", { onclick: () => {
+        category = id;
+        paint();
+      } }, name));
+      const paint = () => {
+        tabs.forEach((b, i) => {
+          const on = CATEGORIES[i][0] === category;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-pressed", String(on));
+        });
+        grid.replaceChildren(toolGrid(TOOLS.filter((t) => t.cat === category)));
+      };
+      paint();
+      return [heading("도구"), h("div", { class: "underline-tabs hscroll" }, tabs), grid];
+    }
+    async function show(next = tab) {
+      tab = next;
+      const mine = ++visit;
+      const docs = tab === "tools" ? [] : await loadDocs();
+      if (mine !== visit) return;
+      const body = { home: homeTab, files: filesTab, search: searchTab, tools: toolsTab }[tab](docs);
+      setView(
+        `tab-${tab}`,
+        h("main", { class: "home with-tabs" }, body),
+        h("nav", { class: "tabbar", "aria-label": "메뉴" }, TABS.map((t) => h(
+          "button",
+          { class: t.id === tab ? "on" : "", "aria-current": t.id === tab ? "page" : void 0, onclick: () => show(t.id) },
+          h("span", { class: "tab-icon", "aria-hidden": "true" }, t.icon),
+          h("span", null, t.name)
+        )))
+      );
+    }
+    const page = (...children) => {
+      visit++;
+      setView("page-view", h("main", { class: "home task" }, h("button", { class: "text-back", onclick: () => show() }, icon("back"), "뒤로"), children));
+    };
+    function showTool(t, preset) {
+      let picked = preset ? { id: preset.id, title: titleOf(preset) } : null;
+      let running = false;
+      const chosen = h("p", { class: "picked", role: "status" });
+      const result = h("div");
+      const run = h("button", { class: "btn primary big run", onclick: execute }, "실행하기");
+      const paint = () => {
+        chosen.textContent = picked ? `선택한 문서: ${picked.title}` : "";
+        chosen.hidden = !picked;
+        run.disabled = !picked;
+      };
+      const choose = (p) => {
+        picked = p;
+        result.replaceChildren();
+        paint();
+      };
+      async function pickFile2() {
+        if (running) return;
+        running = true;
+        try {
+          const res = await app.call("file.import");
+          if (res) choose({ title: res.title || DEFAULT_TITLE, imported: res });
+        } catch (e) {
+          await messageSheet({ title: "불러오지 못했어요", message: messageOf(e) });
+        } finally {
+          running = false;
+        }
+      }
+      async function pickSaved() {
+        const docs = await loadDocs();
+        if (!docs.length) {
+          toast("아직 저장된 문서가 없어요");
+          return;
+        }
+        const sheet = openSheet({ title: "문서 고르기", body: h("div", { class: "action-list" }, docs.map((d) => h("button", { class: "action pick", onclick: () => {
+          sheet.close();
+          choose({ id: d.id, title: titleOf(d) });
+        } }, h("strong", null, titleOf(d)), h("small", null, `${formatWhen(d.updatedAt)} · ${charsOf(d)}`)))) });
+      }
+      async function execute() {
+        if (running || !picked) return;
+        running = true;
+        run.disabled = true;
+        try {
+          if (t.panel) {
+            await app.openPanel(picked.id, t.panel);
+            return;
+          }
+          const source = picked;
+          if (source.imported) {
+            const doc = await app.createFromImport(source.imported, { open: false });
+            source.id = doc.id;
+            source.warnings = source.imported.warnings || [];
+            source.imported = null;
+          }
+          if (await exportSaved(t.format, source.id)) showResult(source);
+        } catch (e) {
+          await messageSheet({ title: "작업을 끝내지 못했어요", message: messageOf(e) });
+        } finally {
+          running = false;
+          run.disabled = !picked;
+        }
+      }
+      function showResult(source) {
+        result.replaceChildren(h(
+          "section",
+          { class: "result-card" },
+          h("strong", null, `✅ ${t.format.label} 파일을 만들었어요`),
+          source.warnings && source.warnings.length > 0 && h("p", { class: "hint" }, source.warnings.join(" ")),
+          h(
+            "div",
+            { class: "result-actions" },
+            h("button", { class: "btn secondary", onclick: () => app.openDocument(source.id) }, "문서 열기"),
+            h("button", { class: "btn secondary", onclick: () => exportSaved(t.format, source.id) }, "다시 저장·공유"),
+            h("button", { class: "btn primary", onclick: () => showDocument(source) }, "이어서 작업")
+          )
+        ));
+        result.scrollIntoView({ block: "nearest" });
+      }
+      paint();
+      page(
+        h("h1", { class: "task-title" }, t.name),
+        h("p", { class: "task-desc" }, t.desc),
+        t.format && h("button", { class: "btn secondary big", onclick: pickFile2 }, "📂 파일 선택하기"),
+        h("button", { class: `btn secondary${t.format ? "" : " big"}`, onclick: pickSaved }, "이 앱의 문서에서 고르기"),
+        chosen,
+        run,
+        result
+      );
+    }
+    async function showDocument({ id }) {
+      const d = (await loadDocs()).find((x) => x.id === id);
+      if (!d) {
+        toast("문서를 찾지 못했어요");
+        show();
+        return;
+      }
+      page(
+        h("h1", { class: "file-title" }, titleOf(d)),
+        h("p", { class: "task-desc" }, `${formatWhen(d.updatedAt)} · ${charsOf(d)}`),
+        h("div", { class: "result-actions" }, h("button", { class: "btn primary", onclick: () => app.openDocument(d.id) }, "이어서 쓰기"), h("button", { class: "btn secondary", onclick: () => shareSheet(d) }, "저장 / 공유")),
+        h("h2", { class: "file-section" }, "이어서 작업하기"),
+        toolGrid(TOOLS.filter((t) => t.panel || t.format), (t) => t.panel ? app.openPanel(d.id, t.panel) : showTool(t, d))
+      );
+    }
+    return { show };
+  }
+
+  // shared/editor/find.js
+  var BLOCK = "P,H1,H2,H3,LI,TD,TH,BLOCKQUOTE,PRE,DIV";
+  var blockOf = (node, root) => {
+    let n = node.parentElement;
+    while (n && n !== root) {
+      if (n.matches && n.matches(BLOCK)) return n;
+      n = n.parentElement;
+    }
+    return root;
+  };
+  function collectText(root) {
+    const segs = [];
+    let text = "";
+    let prevBlock = null;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => n.parentElement && n.parentElement.closest('nav.toc, [contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    });
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const b = blockOf(n, root);
+      if (prevBlock && b !== prevBlock) text += "\n";
+      prevBlock = b;
+      segs.push({ node: n, from: text.length, to: text.length + n.data.length });
+      text += n.data;
+    }
+    return { text, segs };
+  }
+  function rangeFor(segs, start, end) {
+    const range = document.createRange();
+    let s = false;
+    for (const seg of segs) {
+      if (!s && start >= seg.from && start < seg.to) {
+        range.setStart(seg.node, start - seg.from);
+        s = true;
+      }
+      if (s && end > seg.from && end <= seg.to) {
+        range.setEnd(seg.node, end - seg.from);
+        return range;
+      }
+    }
+    return null;
+  }
+  var highlightsSupported = () => typeof CSS !== "undefined" && !!CSS.highlights && typeof Highlight !== "undefined";
+  function setHighlight(name, ranges) {
+    if (!highlightsSupported()) return;
+    if (!ranges || !ranges.length) CSS.highlights.delete(name);
+    else CSS.highlights.set(name, new Highlight(...ranges));
+  }
+  var PLACEHOLDER_RE = /\[[^[\]\n]{1,60}\]/g;
+
   // shared/editor/editor.js
   var host = getHost();
   var S = {
@@ -1907,94 +2232,25 @@ ${lines[i].trim()}`;
   }
   window.addEventListener("resize", fitViewport);
   fitViewport();
-  async function renderHome() {
-    S.view = "home";
-    document.body.className = "view-home";
-    let docs = [];
-    try {
-      docs = await call("store.list");
-    } catch (e) {
-      toast(messageOf(e));
+  var home = createHome({
+    root: $app,
+    state: S,
+    call,
+    openDocument,
+    newFromTemplate,
+    importFile,
+    createFromImport,
+    deleteDocument,
+    exportFile,
+    async openPanel(id, panel) {
+      await openDocument(id);
+      if (!S.doc || S.doc.id !== id) return;
+      if (panel === "find") toggleFind(true);
+      else if (panel === "toc") toggleOutline(true);
+      else await openHistory();
     }
-    const dropHint = S.info.platform === "win" || S.info.platform === "mac" ? "파일을 이 창에 끌어다 놓아도 열려요." : "";
-    const row = (d) => h(
-      "li",
-      null,
-      h(
-        "button",
-        { class: "doc-row", onclick: () => openDocument(d.id) },
-        h(
-          "span",
-          { class: "doc-main" },
-          h("span", { class: "doc-title" }, d.title || DEFAULT_TITLE),
-          h("span", { class: "doc-preview" }, d.preview || "(내용 없음)")
-        ),
-        h("span", { class: "doc-meta" }, formatWhen(d.updatedAt), h("br"), `${(d.chars || 0).toLocaleString("ko-KR")}자`)
-      ),
-      h("button", { class: "icon-btn doc-del", "aria-label": `${d.title} 삭제`, title: "삭제", onclick: () => deleteDocument(d) }, icon("trash"))
-    );
-    const last = docs[0];
-    const resume = last && h(
-      "section",
-      { class: "home-section" },
-      h(
-        "button",
-        { class: "resume-card", onclick: () => openDocument(last.id) },
-        h(
-          "span",
-          { class: "resume-main" },
-          h("span", { class: "resume-label" }, "이어서 쓰기"),
-          h("span", { class: "resume-title" }, last.title || DEFAULT_TITLE),
-          h("span", { class: "resume-sub" }, `${formatWhen(last.updatedAt)}에 고침 · ${(last.chars || 0).toLocaleString("ko-KR")}자`)
-        ),
-        h("span", { class: "resume-go", "aria-hidden": "true" }, icon("next"))
-      )
-    );
-    const list = h("ul", { class: "doc-list" }, docs.map(row));
-    const search = docs.length >= 8 && h("input", {
-      class: "field doc-search",
-      type: "search",
-      placeholder: "제목이나 내용으로 찾기",
-      "aria-label": "최근 문서에서 찾기",
-      oninput: (e) => {
-        const q = e.target.value.trim().toLowerCase();
-        const hit = docs.filter((d) => `${d.title} ${d.preview}`.toLowerCase().includes(q));
-        list.replaceChildren(...hit.length ? hit.map(row) : [h("li", { class: "empty" }, "찾는 문서가 없어요")]);
-      }
-    });
-    const recent = docs.length > 0 && h("section", { class: "home-section" }, h("h2", null, `최근 문서 ${docs.length}개`), search, list);
-    const create = h(
-      "section",
-      { class: "home-section" },
-      h("h2", null, "새 문서 시작하기"),
-      h("div", { class: "tpl-grid" }, TEMPLATES.map((t) => h(
-        "button",
-        { class: "tpl-card", onclick: () => newFromTemplate(t) },
-        h("span", { class: "tpl-icon" }, t.icon),
-        h("span", { class: "tpl-name" }, t.name),
-        h("span", { class: "tpl-desc" }, t.desc)
-      )))
-    );
-    const open = h(
-      "section",
-      { class: "home-section" },
-      docs.length > 0 && h("button", { class: "btn secondary wide-btn", onclick: () => create.scrollIntoView({ behavior: "smooth" }) }, icon("plus"), h("span", null, "새 문서 시작하기")),
-      h("button", { class: "btn secondary wide-btn", onclick: importFile }, icon("open"), h("span", null, "파일 불러오기"), h("small", null, "한글(HWP) · Word · TXT · Markdown")),
-      dropHint && h("p", { class: "hint" }, dropHint)
-    );
-    $app.replaceChildren(h(
-      "main",
-      { class: "home" },
-      h(
-        "header",
-        { class: "home-head" },
-        h("div", { class: "logo", "aria-hidden": "true" }, "✎"),
-        h("div", null, h("h1", null, "SketchDoc"), h("p", null, "무료 문서 편집기 · 광고·워터마크·로그인 없이, 내 기기 안에서만"))
-      ),
-      ...docs.length ? [resume, open, recent, create] : [create, open],
-      h("footer", { class: "home-foot" }, "모든 문서는 이 기기에만 저장돼요. 서버로 전송되지 않아요.")
-    ));
-  }
+  });
+  var renderHome = () => home.show();
   async function deleteDocument(d) {
     const ok = await confirmSheet({ title: "문서를 삭제할까요?", message: `"${d.title || DEFAULT_TITLE}" 문서와 버전 기록이 모두 지워지고, 되돌릴 수 없어요.`, confirmLabel: "삭제", danger: true });
     if (!ok) return;
@@ -2028,13 +2284,15 @@ ${lines[i].trim()}`;
       S.busy = false;
     }
   }
-  async function createFromImport(res) {
+  async function createFromImport(res, { open = true } = {}) {
     const doc = await call("store.create", { title: res.title || DEFAULT_TITLE, html: res.html });
     const v = makeVersion({ html: res.html, title: doc.title, kind: "import", label: "불러온 직후" });
     await call("versions.put", { id: doc.id, versions: [v] });
+    if (!open) return doc;
     await openDocument(doc.id);
     if (res.warnings && res.warnings.length) await messageSheet({ title: "일부는 가져오지 못했어요", message: res.warnings.join("\n") });
     else toast("불러왔어요");
+    return doc;
   }
   function tbtn(name, label, onClick, { id, toggle = false } = {}) {
     const b = h("button", {
@@ -3200,19 +3458,23 @@ ${lines[i].trim()}`;
       )
     });
   }
-  async function exportAs(fmt) {
-    if (S.busy) return;
+  function exportAs(fmt) {
+    return exportFile(fmt, async () => {
+      await saveNow().catch(() => {
+      });
+      return { html: currentHtml(), title: (els.title.value || "").trim() || DEFAULT_TITLE };
+    });
+  }
+  async function exportFile(fmt, getContent) {
+    if (S.busy) return false;
     S.busy = true;
     const progress = openSheet({ title: `${fmt.label} 만드는 중…`, dismissable: false, body: h("div", { class: "progress" }, h("div", { class: "spinner" }), h("p", { class: "sheet-text" }, fmt.id === "pdf" ? "글꼴을 넣는 중이라 몇 초 걸릴 수 있어요." : "잠시만 기다려 주세요.")) });
     try {
-      await saveNow().catch(() => {
-      });
-      const html = currentHtml();
-      const title = (els.title.value || "").trim() || DEFAULT_TITLE;
+      const { title, html } = await getContent();
       await new Promise((r) => setTimeout(r, 30));
       const res = await call("file.export", { format: fmt.id, title, html });
       progress.close();
-      if (res && res.saved === false) return;
+      if (res && res.saved === false) return false;
       const actions = [{ label: "확인", kind: "primary", onClick: (c) => c() }];
       if (res && res.path && S.info.canReveal) actions.unshift({ label: "폴더에서 보기", kind: "secondary", onClick: async (c) => {
         c();
@@ -3223,9 +3485,11 @@ ${lines[i].trim()}`;
       } });
       if (S.info.platform === "ios") toast(`${res.fileName} 파일을 만들었어요`);
       else openSheet({ title: "저장했어요", body: h("div", null, h("p", { class: "sheet-text" }, h("strong", null, res.fileName), ` · ${formatSize(res.size || 0)}`), res.path && h("p", { class: "hint path" }, res.path)), actions });
+      return true;
     } catch (e) {
       progress.close();
       await messageSheet({ title: `${fmt.label}로 저장하지 못했어요`, message: messageOf(e) });
+      return false;
     } finally {
       S.busy = false;
     }
