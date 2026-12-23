@@ -1,6 +1,8 @@
 // High-level import/export used by both apps (desktop main process and the iOS JS side).
 import { base64ToBytes } from './base64.js';
 import { docToDocx, docxToDoc } from './docx.js';
+import { hwpToDoc } from './hwp.js';
+import { hwpxToDoc } from './hwpx.js';
 import { docToMarkdown, docToText, markdownToDoc, textToDoc } from './markdown.js';
 import { docToHtml, htmlToDoc } from './model.js';
 import { docToStandaloneHtml } from './htmlexport.js';
@@ -9,7 +11,7 @@ import { EXPORT_FORMATS } from './formats.js';
 import { DEFAULT_TITLE, safeFileName } from './text.js';
 
 export { EXPORT_FORMATS };
-export const IMPORT_EXTENSIONS = ['docx', 'txt', 'md', 'markdown', 'html', 'htm'];
+export const IMPORT_EXTENSIONS = ['docx', 'hwp', 'hwpx', 'txt', 'md', 'markdown', 'html', 'htm'];
 
 /**
  * @param {'docx'|'pdf'|'md'|'html'|'txt'} format
@@ -52,12 +54,14 @@ export function importDocument(fileName, bytes) {
   const ext = extOf(fileName);
   let doc; let warnings = [];
   if (ext === 'docx') ({ doc, warnings } = docxToDoc(bytes));
-  else if (ext === 'doc' || ext === 'hwp' || ext === 'hwpx' || ext === 'pdf' || ext === 'pages') {
+  // the two Hangul formats are told apart by content: files are often renamed from one to the other
+  else if (ext === 'hwp' || ext === 'hwpx') ({ doc, warnings } = bytes[0] === 0x50 && bytes[1] === 0x4b ? hwpxToDoc(bytes) : hwpToDoc(bytes));
+  else if (ext === 'doc' || ext === 'pdf' || ext === 'pages') {
     throw new Error(`.${ext} 파일은 아직 열 수 없어요. Word(.docx)로 저장하거나 글을 복사해서 붙여 넣어 주세요.`);
   } else if (ext === 'md' || ext === 'markdown') doc = markdownToDoc(decodeText(bytes));
   else if (ext === 'html' || ext === 'htm') doc = htmlToDoc(decodeText(bytes));
   else if (ext === 'txt' || ext === 'text' || ext === '') doc = textToDoc(decodeText(bytes));
-  else throw new Error(`.${ext} 파일은 열 수 없어요. DOCX, TXT, Markdown 파일을 선택해 주세요.`);
+  else throw new Error(`.${ext} 파일은 열 수 없어요. DOCX, HWP, HWPX, TXT, Markdown 파일을 선택해 주세요.`);
   if (!doc.blocks.length) doc = { blocks: [{ type: 'p', runs: [] }] };
   return { title: baseName(fileName) || DEFAULT_TITLE, html: docToHtml(doc), warnings };
 }

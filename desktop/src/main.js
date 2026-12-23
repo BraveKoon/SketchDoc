@@ -19,7 +19,7 @@ const platform = {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       title: '불러올 문서 고르기',
       properties: ['openFile'],
-      filters: [{ name: '문서 (DOCX · TXT · Markdown)', extensions: IMPORT_EXTENSIONS }, { name: '모든 파일', extensions: ['*'] }],
+      filters: [{ name: '문서 (한글 HWP · HWPX, DOCX, TXT, Markdown)', extensions: IMPORT_EXTENSIONS }, { name: '모든 파일', extensions: ['*'] }],
     });
     if (canceled || !filePaths[0]) return null;
     const file = filePaths[0];

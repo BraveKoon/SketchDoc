@@ -369,7 +369,7 @@ test('import by file type, with friendly errors', () => {
   assert.equal(importDocument('빈.txt', enc('')).html, '<p><br></p>');
   const docx = importDocument('x.docx', docToDocx(htmlToDoc(SAMPLE)));
   assert.match(docx.html, /월간 보고서/);
-  assert.throws(() => importDocument('a.hwp', new Uint8Array(4)), /\.hwp 파일은 아직 열 수 없어요/);
+  assert.throws(() => importDocument('a.doc', new Uint8Array(4)), /\.doc 파일은 아직 열 수 없어요/);
   assert.throws(() => importDocument('a.xyz', new Uint8Array(4)), /열 수 없어요/);
 });
 

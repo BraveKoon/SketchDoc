@@ -6,6 +6,7 @@ import { TEMPLATES, templateHtml } from '../templates.js';
 import { countText, DEFAULT_TITLE, findAll, formatSize, titleFromText } from '../text.js';
 import { addVersion, changeLabel, kindLabel, makeVersion, shouldAutoSnapshot } from '../versions.js';
 import { getHost, messageOf } from './bridge.js';
+import { createHome } from './home.js';
 import { collectText, highlightsSupported, PLACEHOLDER_RE, rangeFor, setHighlight } from './find.js';
 import { confirmSheet, messageSheet, openMenu, openSheet, toast } from './ui.js';
 import { debounce, formatWhen, h, icon } from './util.js';
@@ -46,36 +47,17 @@ window.addEventListener('resize', fitViewport);
 fitViewport();
 
 // --------------------------------------------------------------------------------------------------------- home
-async function renderHome() {
-  S.view = 'home';
-  document.body.className = 'view-home';
-  let docs = [];
-  try { docs = await call('store.list'); } catch (e) { toast(messageOf(e)); }
-  const dropHint = S.info.platform === 'win' || S.info.platform === 'mac' ? '파일을 이 창에 끌어다 놓아도 열려요.' : '';
-  const recent = h('section', { class: 'home-section' },
-    h('h2', null, '최근 문서'),
-    docs.length ? h('ul', { class: 'doc-list' }, docs.map((d) => h('li', null,
-      h('button', { class: 'doc-row', onclick: () => openDocument(d.id) },
-        h('span', { class: 'doc-main' },
-          h('span', { class: 'doc-title' }, d.title || DEFAULT_TITLE),
-          h('span', { class: 'doc-preview' }, d.preview || '(내용 없음)')),
-        h('span', { class: 'doc-meta' }, formatWhen(d.updatedAt), h('br'), `${(d.chars || 0).toLocaleString('ko-KR')}자`)),
-      h('button', { class: 'icon-btn doc-del', 'aria-label': `${d.title} 삭제`, title: '삭제', onclick: () => deleteDocument(d) }, icon('trash')))))
-      : h('div', { class: 'empty' }, h('strong', null, '아직 문서가 없어요'), h('span', null, '위에서 템플릿을 고르거나 빈 문서로 시작해 보세요.')));
-  $app.replaceChildren(h('main', { class: 'home' },
-    h('header', { class: 'home-head' },
-      h('div', { class: 'logo', 'aria-hidden': 'true' }, '✎'),
-      h('div', null, h('h1', null, 'SketchDoc'), h('p', null, '무료 문서 편집기 · 광고·워터마크·로그인 없이, 내 기기 안에서만'))),
-    h('section', { class: 'home-section' },
-      h('h2', null, '새 문서 시작하기'),
-      h('div', { class: 'tpl-grid' }, TEMPLATES.map((t) => h('button', { class: 'tpl-card', onclick: () => newFromTemplate(t) },
-        h('span', { class: 'tpl-icon' }, t.icon), h('span', { class: 'tpl-name' }, t.name), h('span', { class: 'tpl-desc' }, t.desc))))),
-    h('section', { class: 'home-section' },
-      h('button', { class: 'btn secondary wide-btn', onclick: importFile }, icon('open'), h('span', null, '파일 불러오기'), h('small', null, 'DOCX · TXT · Markdown')),
-      dropHint && h('p', { class: 'hint' }, dropHint)),
-    recent,
-    h('footer', { class: 'home-foot' }, '모든 문서는 이 기기에만 저장돼요. 서버로 전송되지 않아요.')));
-}
+const home = createHome({
+  root: $app, state: S, call, openDocument, newFromTemplate, importFile, createFromImport, deleteDocument, exportFile,
+  async openPanel(id, panel) {
+    await openDocument(id);
+    if (!S.doc || S.doc.id !== id) return;
+    if (panel === 'find') toggleFind(true);
+    else if (panel === 'toc') toggleOutline(true);
+    else await openHistory();
+  },
+});
+const renderHome = () => home.show();
 
 async function deleteDocument(d) {
   const ok = await confirmSheet({ title: '문서를 삭제할까요?', message: `"${d.title || DEFAULT_TITLE}" 문서와 버전 기록이 모두 지워지고, 되돌릴 수 없어요.`, confirmLabel: '삭제', danger: true });
@@ -104,13 +86,15 @@ async function importFile() {
   } catch (e) { await messageSheet({ title: '불러오지 못했어요', message: messageOf(e) }); } finally { S.busy = false; }
 }
 
-async function createFromImport(res) {
+async function createFromImport(res, { open = true } = {}) {
   const doc = await call('store.create', { title: res.title || DEFAULT_TITLE, html: res.html });
   const v = makeVersion({ html: res.html, title: doc.title, kind: 'import', label: '불러온 직후' });
   await call('versions.put', { id: doc.id, versions: [v] });
+  if (!open) return doc;
   await openDocument(doc.id);
   if (res.warnings && res.warnings.length) await messageSheet({ title: '일부는 가져오지 못했어요', message: res.warnings.join('\n') });
   else toast('불러왔어요');
+  return doc;
 }
 
 // --------------------------------------------------------------------------------------------------------- editor screen
@@ -175,6 +159,7 @@ async function openDocument(id, { fresh } = {}) {
   if (!doc) { toast('문서를 찾지 못했어요'); renderHome(); return; }
   S.view = 'editor';
   document.body.className = 'view-editor';
+  savedRange = null; S.position = null;
   buildEditor();
   S.doc = { id: doc.id, title: doc.title, createdAt: doc.createdAt };
   try { S.versions = await call('versions.get', { id }); } catch { S.versions = []; }
@@ -187,8 +172,62 @@ async function openDocument(id, { fresh } = {}) {
   applyPanels();
   updateCounts(); updateToolbarState(); refreshPlaceholders();
   els.tip.hidden = S.tipDismissed || !(fresh || countText(ed.textContent).chars < 10);
-  if (fresh === 'blank') ed.focus();
   els.scroller.scrollTop = 0;
+  if (fresh === 'blank') ed.focus();
+  else if (!fresh) await restorePosition(id);
+  els.scroller.addEventListener('scroll', rememberPosition, { passive: true });
+}
+
+// ---- where the user left off: first visible block + caret, restored when the document is opened again
+function currentPosition() {
+  const top = els.scroller.getBoundingClientRect().top;
+  const blocks = [...ed.children];
+  const i = blocks.findIndex((b) => b.getBoundingClientRect().bottom > top);
+  const block = els.scroller.scrollTop < 4 ? 0 : Math.max(i, 0);
+  const offset = els.scroller.scrollTop < 4 || i < 0 ? 0 : top - blocks[i].getBoundingClientRect().top;
+  const sel = window.getSelection();
+  let caret = -1;
+  if (sel && sel.rangeCount && ed.contains(sel.focusNode)) {
+    const r = document.createRange();
+    r.selectNodeContents(ed); r.setEnd(sel.focusNode, sel.focusOffset);
+    caret = r.toString().length;
+  } else if (S.position) caret = S.position.caret;
+  return { block, offset, caret };
+}
+
+function savePosition() {
+  rememberPosition.cancel();
+  if (!S.doc || S.view !== 'editor') return Promise.resolve();
+  const p = currentPosition();
+  if (S.position && ['block', 'offset', 'caret'].every((k) => Math.round(S.position[k]) === Math.round(p[k]))) return Promise.resolve();
+  S.position = p;
+  return call('position.put', { id: S.doc.id, position: p }).catch(() => {}); // only a convenience: never bother the user
+}
+const rememberPosition = debounce(() => { savePosition(); }, 700);
+document.addEventListener('selectionchange', () => { if (S.doc && S.view === 'editor') rememberPosition(); });
+
+async function restorePosition(id) {
+  let p = null;
+  try { p = await call('position.get', { id }); } catch { /* start at the top */ }
+  if (!p || !S.doc || S.doc.id !== id) return;
+  S.position = p;
+  if (p.caret >= 0) {
+    const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+    let left = p.caret; let n = walker.nextNode();
+    while (n && left > n.length) { left -= n.length; n = walker.nextNode(); }
+    if (n && !n.parentElement.closest('nav.toc')) {
+      savedRange = document.createRange(); savedRange.setStart(n, left); savedRange.collapse(true);
+      // on iPhone focusing would pop up the keyboard over the text: the next tap or tool uses the saved caret instead
+      if (S.info.platform !== 'ios') { ed.focus({ preventScroll: true }); restoreSelection(); }
+    }
+  }
+  const el = ed.children[Math.min(p.block, ed.children.length - 1)];
+  if (!el || (!p.block && !p.offset)) return;
+  const jump = () => { els.scroller.scrollTop += el.getBoundingClientRect().top - els.scroller.getBoundingClientRect().top + Math.min(p.offset, el.offsetHeight); };
+  jump();
+  // pictures above get their height only once decoded
+  const pics = [...ed.querySelectorAll('img')].filter((im) => !im.complete);
+  if (pics.length) { await Promise.all(pics.map((im) => im.decode().catch(() => {}))); if (S.doc && S.doc.id === id) jump(); }
 }
 
 function setContent(html) {
@@ -199,6 +238,7 @@ function setContent(html) {
 
 async function goHome() {
   if (S.busy) return;
+  await savePosition();
   try { await saveNow({ snapshot: true }); } catch { /* a failed save was already reported */ }
   S.doc = null; S.versions = [];
   setHighlight('sd-find', []); setHighlight('sd-find-current', []); setHighlight('sd-ph', []);
@@ -249,8 +289,8 @@ async function saveNow({ snapshot = false, label = '', kind = 'auto' } = {}) {
   } else setSaveState('saved', S.lastSaved || Date.now());
 }
 
-window.addEventListener('pagehide', () => { if (S.doc && S.saveState !== 'saved') saveNow().catch(() => {}); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && S.doc && S.saveState !== 'saved') saveNow().catch(() => {}); });
+window.addEventListener('pagehide', () => { savePosition(); if (S.doc && S.saveState !== 'saved') saveNow().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); if (document.hidden && S.doc && S.saveState !== 'saved') saveNow().catch(() => {}); });
 
 // --------------------------------------------------------------------------------------------------------- editing helpers
 function rememberSelection() {
@@ -831,25 +871,33 @@ function openExport() {
   });
 }
 
-async function exportAs(fmt) {
-  if (S.busy) return;
+function exportAs(fmt) {
+  return exportFile(fmt, async () => {
+    await saveNow().catch(() => {});
+    return { html: currentHtml(), title: (els.title.value || '').trim() || DEFAULT_TITLE };
+  });
+}
+
+/** Writes one file and tells the user about it. @returns {Promise<boolean>} false when cancelled or failed */
+async function exportFile(fmt, getContent) {
+  if (S.busy) return false;
   S.busy = true;
   const progress = openSheet({ title: `${fmt.label} 만드는 중…`, dismissable: false, body: h('div', { class: 'progress' }, h('div', { class: 'spinner' }), h('p', { class: 'sheet-text' }, fmt.id === 'pdf' ? '글꼴을 넣는 중이라 몇 초 걸릴 수 있어요.' : '잠시만 기다려 주세요.')) });
   try {
-    await saveNow().catch(() => {});
-    const html = currentHtml();
-    const title = (els.title.value || '').trim() || DEFAULT_TITLE;
+    const { title, html } = await getContent();
     await new Promise((r) => setTimeout(r, 30));
     const res = await call('file.export', { format: fmt.id, title, html });
     progress.close();
-    if (res && res.saved === false) return;
+    if (res && res.saved === false) return false;
     const actions = [{ label: '확인', kind: 'primary', onClick: (c) => c() }];
     if (res && res.path && S.info.canReveal) actions.unshift({ label: '폴더에서 보기', kind: 'secondary', onClick: async (c) => { c(); try { await call('file.reveal', { path: res.path }); } catch { /* ignore */ } } });
     if (S.info.platform === 'ios') toast(`${res.fileName} 파일을 만들었어요`);
     else openSheet({ title: '저장했어요', body: h('div', null, h('p', { class: 'sheet-text' }, h('strong', null, res.fileName), ` · ${formatSize(res.size || 0)}`), res.path && h('p', { class: 'hint path' }, res.path)), actions });
+    return true;
   } catch (e) {
     progress.close();
     await messageSheet({ title: `${fmt.label}로 저장하지 못했어요`, message: messageOf(e) });
+    return false;
   } finally { S.busy = false; }
 }
 
